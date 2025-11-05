@@ -41,7 +41,7 @@ def main():
 
     while True:
         cmd = input("[SYSTEM]: ")
-        print(cmd)
+        # print(cmd)
         interpreted = Lexer(cmd)
         print(interpreted.createTokens())
 

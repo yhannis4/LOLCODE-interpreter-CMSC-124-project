@@ -44,10 +44,10 @@ class Lexer:
                 tokens.append(Token(LC_OPERATOR, w))
             elif w in TYPES:
                 tokens.append(Token(LC_TYPE, w))
-            elif self.AWaArimasuKa(w):
-                tokens.append(Token(LC_NUMBAR_LIT, w))
             elif w.isdigit():  # simply check for integers instead
                 tokens.append(Token(LC_NUMBR_LIT, w))
+            elif self.AWaArimasuKa(w):
+                tokens.append(Token(LC_NUMBAR_LIT, w))
             elif self.YarnDa(w):
                 tokens.append(Token(LC_YARN_LIT, w))
             elif w in TROOF:
