@@ -12,9 +12,10 @@ an array of tokens by splitting the input and determining what kind of Token eac
 
 #import LAnalyzerTokenNLexer
 from LAnalyzerTokenNLexer import Lexer
+from LParser import Parser, Evaluator
 
 
-# wiats for the HAI statement to open a LOLCODE program
+# waits for the HAI statement to open a LOLCODE program
 def openedCorrectly():
     while True:
         prompt = input("")
@@ -35,15 +36,23 @@ def openedCorrectly():
 
 
 def main():
-    # wait for HAI to open program, starts only when it's used (as longas may HAI and number, ok magstart)
-    started = openedCorrectly()
+    # wait for HAI to open program, starts only when it's used (as long as may HAI and number, ok magstart)
+    openedCorrectly()
 
 
     while True:
         cmd = input("[SYSTEM]: ")
         print(cmd)
         interpreted = Lexer(cmd)
+        print("################ CREATED TOKENS ################")
         print(interpreted.createTokens())
+        print("################################################")
+        parsed = Parser(interpreted.createTokens())
+        ast = parsed.parse()
+        print(ast)
+        evaluator = Evaluator()
+        result = evaluator.eval(ast)
+        print(result)
 
         if cmd == ("KTHXBYE"):
             break

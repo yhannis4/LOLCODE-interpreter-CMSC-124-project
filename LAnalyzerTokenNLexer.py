@@ -3,7 +3,7 @@ NUMBR = '0123456789'
 TROOF = ("WIN" , "FAIL")
 TYPES = ("NUMBR", "NUMBAR", "YARN", "TROOF", "NOOB")
 KEYWORDS = ("HAI", "KTHXBYE", "WAZZUP", "BUHBYE", "BTW", "OBTW", "TLDR", "ITZ",
-            "R", "SMOOSH", "MAEK", "A", "VISIBLE", "GIMMEH", "MEBBE", "OIC", 
+            "R", "SMOOSH", "MAEK", "A", "AN", "VISIBLE", "GIMMEH", "MEBBE", "OIC",
             "WTF?", "OMG", "OMGWTF", "UPPIN", "NERFIN", "YR", "TIL", "WILE",
             "GTFO", "MKAY" ) 
 MULTI_KEYWORDS = ("I HAS A", "IS NOW A", "O RLY?", "YA RLY?", "NO WAI", "IM IN YR",
