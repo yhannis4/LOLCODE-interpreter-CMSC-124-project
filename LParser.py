@@ -83,11 +83,24 @@ class Evaluator:
             left = self.eval(node.left_node)
             right = self.eval(node.right_node)
 
-            if node.op_token.value == "SUM OF":
-                return left + right
-            elif node.op_token.value == "DIFF OF":
-                return left - right
-            elif node.op_token.value == "PRODUKT OF":
-                return left * right
-            elif node.op_token.value == "QUOSHUNT OF":
-                return left / right
+            match node.op_token.value:
+                case "SUM OF":
+                    return left + right
+                case "DIFF OF":
+                    return left - right
+                case "PRODUKT OF":
+                    return left * right
+                case "QUOSHUNT OF":
+                    return left / right
+                case "MOD OF":
+                    return left % right
+                case "BIGGR OF":
+                    if left >= right:
+                        return left
+                    else:
+                        return right
+                case "SMALLR OF":
+                    if left <= right:
+                        return left
+                    else:
+                        return right

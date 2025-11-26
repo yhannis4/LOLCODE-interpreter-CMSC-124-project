@@ -44,15 +44,23 @@ def main():
         cmd = input("[SYSTEM]: ")
         print(cmd)
         interpreted = Lexer(cmd)
+        print()
         print("################ CREATED TOKENS ################")
         print(interpreted.createTokens())
         print("################################################")
         parsed = Parser(interpreted.createTokens())
         ast = parsed.parse()
+        print()
+        print("#################### PARSED ####################")
         print(ast)
+        print("################################################")
         evaluator = Evaluator()
         result = evaluator.eval(ast)
+        print()
+        print("################## EVALUATED ##################")
         print(result)
+        print("###############################################")
+        print()
 
         if cmd == ("KTHXBYE"):
             break
