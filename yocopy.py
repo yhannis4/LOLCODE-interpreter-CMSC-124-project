@@ -250,6 +250,7 @@ def parse_statement(start_idx):
     token_val = tokens[idx]['value']
 
     print(idx,token_val)
+    print(idx,tokens[idx+1]['value'])
     
     if token_val == 'VISIBLE':
         return parse_visible_statement(idx)
@@ -270,14 +271,19 @@ def parse_visible_statement(start_idx):
     """visible_statement : VISIBLE expression+"""
     idx = start_idx + 1  # Skip VISIBLE
     expressions = []
-    
-    while idx < len(tokens) and tokens[idx]['value'] not in ['KTHXBYE', 'O RLY?', 'VISIBLE', 'I HAS A']:
+
+    # while idx < len(tokens):
+    token = tokens[idx]
+
+
+    if(token['type'] in ['STRING_LITERAL', 'INT_LITERAL', 'FLOAT_LITERAL', 'BOOLEAN', 'IDENTIFIER'] or
+        (token['type'] == 'KEYWORD' and token['value'] in ['SUM OF', 'DIFF OF', 'PRODUKT OF', 'QUOSHUNT OF', 'MOD OF', 'BIGGR OF', 'SMALLR OF', 'BOTH SAEM', 'DIFFRINT', 'BOTH OF', 'EITHER OF', 'WON OF', 'NOT'])):
+
         idx, expr = parse_expression(idx)
         if expr:
             expressions.append(expr)
-        else:
-            break
-    
+           
+
     if expressions:
         return idx, {'type': 'VISIBLE', 'exprs': expressions}
     else:
@@ -351,6 +357,7 @@ def parse_expression(start_idx):
         elif token['value'] in ['BOTH OF', 'EITHER OF', 'WON OF', 'NOT']:
             return parse_boolean_op(idx)
     
+    print(idx)
     return idx, None
 
 def parse_arithmetic_op(start_idx):
@@ -451,7 +458,7 @@ def parse_boolean_op(start_idx):
         }
 
 def parse_lolcode(code):
-    """Main parsing function"""
+   
     global tokens, parse_errors, symbol_table
     
     tokens = []
@@ -490,94 +497,271 @@ def display_results(ast, errors, tokens):
 #================================
 
 
-# def semantics_analyzer(ast):
-
-#     semantic_errors = []
-
-#     for node in ast:
-
-#         if node['type'] == 'VARDEC':
-
-#             var_name = node['var']
-
-#             if var_name in symbol_table and symbol_table[var_name].get('declared', False):
-#                 semantic_errors.append(f"Variable '{var_name}' already declared")
-#             else:
-#                 symbol_table[var_name] = {'type': 'NOOB', 'value': None, 'declared': True}
-
-#         elif node['type'] == 'ASSIGNMENT':
-
-#             var_name = node['var']
-#             if var_name not in symbol_table:
-#                 semantic_errors.append(f"Variable '{var_name}' not declared")
-        
-#         elif node['type'] == 'IDENTIFIER':
-            
-#             if node['name'] not in symbol_table:
-#                 semantic_errors.append(f"Undefined variable '{node['name']}'")
+def analyze_semantics(ast):
     
-#     return semantic_errors
+    semantic_errors = []
+    
+    def analyze_node(node):
+        if isinstance(node, dict):
+            if node['type'] == 'VAR_DECL': 
+                #Check symbol table if variable is already declared
+                var_name = node['var']
+                if var_name in symbol_table and symbol_table[var_name].get('declared', False):
+                    semantic_errors.append(f"Variable '{var_name}' already declared")
+                else:
+                    symbol_table[var_name] = {'type': 'NOOB', 'value': None, 'declared': True}
+            
+            elif node['type'] == 'ASSIGNMENT':
+                
+                var_name = node['var']
+                if var_name not in symbol_table:
+                    semantic_errors.append(f"Variable '{var_name}' not declared")
+            
+            elif node['type'] == 'IDENTIFIER':
+                # Check if identifier exists in expressions
+                if node['name'] not in symbol_table:
+                    semantic_errors.append(f"Undefined variable '{node['name']}'")
+            
+            elif node['type'] == 'IF_STMT':
+                for stmt in node['if_block']:
+                    analyze_node(stmt)
+                for stmt in node['else_block']:
+                    analyze_node(stmt)
+            
+            elif node['type'] in ['ARITHMETIC_OP', 'COMPARISON_OP', 'BOOLEAN_OP']:
+        
+                if 'left' in node:
+                    analyze_node(node['left'])
+                if 'right' in node:
+                    analyze_node(node['right'])
+                if 'operands' in node:
+                    for operand in node['operands']:
+                        analyze_node(operand)
+            
+            elif node['type'] == 'VISIBLE':
+                for expr in node['exprs']:
+                    analyze_node(expr)
+            
+            elif node['type'] == 'EXPR_STMT':
+                analyze_node(node['expr'])
+        
+        elif isinstance(node, list):
+            for item in node: #dig deeper into the actual dict stored
+                analyze_node(item)
+    
+    analyze_node(ast) #call to start
+    return semantic_errors
 
+def execute_ast(ast):
+   
+    global it_value, symbol_table, output_lines
+    output_lines = []
+    
+    def execute_node_recursive(node):
+        if isinstance(node, dict):
+            execute_node(node)
+        elif isinstance(node, list):
+            for item in node:
+                execute_node_recursive(item)
+    
+    execute_node_recursive(ast)
+    return output_lines
 
-# def execute_ast(ast):
+def execute_node(node):
+    
+    global it_value
+    
+    try:
+        if node['type'] == 'VARDEC':
+            var_name = node['var']
+            if node['expr']:
+                value = evaluate_expression(node['expr'])
+                symbol_table[var_name] = {
+                    'type': get_value_type(value),
+                    'value': value,
+                    'declared': True
+                }
+            else:
+                symbol_table[var_name] = {'type': 'NOOB', 'value': None, 'declared': True}
+        
+        elif node['type'] == 'ASSIGNMENT':
+            var_name = node['var']
+            value = evaluate_expression(node['expr'])
+            if var_name in symbol_table:
+                symbol_table[var_name] = {
+                    'type': get_value_type(value),
+                    'value': value,
+                    'declared': True
+                }
+            else:
+                parse_errors.append(f"Assignment to undeclared variable '{var_name}'")
+        
+        elif node['type'] == 'VISIBLE':
+            output_parts = []
+            for expr in node['exprs']:
+                value = evaluate_expression(expr)
+                output_parts.append(str(value))
+            output_line = ' '.join(output_parts)
+            output_lines.append(output_line)
+            print(output_line)  # Also print to console
+        
+        elif node['type'] == 'IF_STMT':
+            # For now, just execute if block (simplified)
+            condition = True  # Simplified - should evaluate IT
+            if condition:
+                for stmt in node['if_block']:
+                    execute_node(stmt)
+            else:
+                for stmt in node['else_block']:
+                    execute_node(stmt)
+        
+        elif node['type'] == 'EXPR_STMT':
+            # Evaluate expression and store in IT
+            it_value = evaluate_expression(node['expr'])
+    
+    except Exception as e:
+        parse_errors.append(f"Runtime error: {str(e)}")
 
-#     output_lines = []
+def evaluate_expression(expr):
+    """Evaluate an expression and return its value"""
+    if expr['type'] == 'LITERAL':
+        return convert_literal(expr['value'], expr['data_type'])
+    
+    elif expr['type'] == 'IDENTIFIER':
+        var_name = expr['name']
+        if var_name in symbol_table:
+            return symbol_table[var_name]['value']
+        else:
+            parse_errors.append(f"Undefined variable '{var_name}'")
+            return None
+    
+    elif expr['type'] == 'ARITHMETIC_OP':
+        left_val = evaluate_expression(expr['left'])
+        right_val = evaluate_expression(expr['right'])
+        
+        if left_val is None or right_val is None:
+            return None
+        
+        # Convert to numbers for arithmetic
+        left_num = convert_to_number(left_val)
+        right_num = convert_to_number(right_val)
+        
+        if left_num is None or right_num is None:
+            parse_errors.append("Arithmetic operation on non-numeric values")
+            return None
+        
+        op = expr['operator']
+        if op == 'SUM OF':
+            return left_num + right_num
+        elif op == 'DIFF OF':
+            return left_num - right_num
+        elif op == 'PRODUKT OF':
+            return left_num * right_num
+        elif op == 'QUOSHUNT OF':
+            if right_num == 0:
+                parse_errors.append("Division by zero")
+                return None
+            return left_num / right_num
+        elif op == 'MOD OF':
+            if right_num == 0:
+                parse_errors.append("Modulo by zero")
+                return None
+            return left_num % right_num
+        elif op == 'BIGGR OF':
+            return max(left_num, right_num)
+        elif op == 'SMALLR OF':
+            return min(left_num, right_num)
+    
+    elif expr['type'] == 'COMPARISON_OP':
+        left_val = evaluate_expression(expr['left'])
+        right_val = evaluate_expression(expr['right'])
+        
+        if left_val is None or right_val is None:
+            return None
+        
+        op = expr['operator']
+        if op == 'BOTH SAEM':
+            return left_val == right_val
+        elif op == 'DIFFRINT':
+            return left_val != right_val
+    
+    elif expr['type'] == 'BOOLEAN_OP':
+        op = expr['operator']
+        if op == 'NOT':
+            operand_val = evaluate_expression(expr['operands'][0])
+            if operand_val is None:
+                return None
+            return not convert_to_boolean(operand_val)
+        else:
+            left_val = evaluate_expression(expr['operands'][0])
+            right_val = evaluate_expression(expr['operands'][1])
+            
+            if left_val is None or right_val is None:
+                return None
+            
+            left_bool = convert_to_boolean(left_val)
+            right_bool = convert_to_boolean(right_val)
+            
+            if op == 'BOTH OF':
+                return left_bool and right_bool
+            elif op == 'EITHER OF':
+                return left_bool or right_bool
+            elif op == 'WON OF':
+                return left_bool != right_bool
+    
+    return None
 
-#     for node in ast:
-#         execute_node(node)
+def convert_literal(value, data_type): #turn into python values
+    
+    if data_type == 'STRING_LITERAL':
+        return value[1:-1]  # Remove quotes
+    elif data_type == 'INT_LITERAL':
+        return int(value)
+    elif data_type == 'FLOAT_LITERAL':
+        return float(value)
+    elif data_type == 'BOOLEAN':
+        return value == 'WIN'
+    return value
 
-#     return output_lines
+def convert_to_number(value): #use actual python numbers
+    
+    if isinstance(value, (int, float)):
+        return value
+    elif isinstance(value, str):
+        try:
+            if '.' in value:
+                return float(value)
+            else:
+                return int(value)
+        except ValueError:
+            return None
+    elif isinstance(value, bool):
+        return 1 if value else 0
+    return None
 
-# def execute_node(node):
+def convert_to_boolean(value):
+    
+    if isinstance(value, bool):
+        return value
+    elif isinstance(value, (int, float)):
+        return value != 0
+    elif isinstance(value, str):
+        return value != "" and value.lower() != "fail"
+    return False
 
-#     errors = []
-#     outputlines = []
-
-#     try: 
-#         if node['type'] == 'VARDEC':
-#             var_name = node['var']
-#             if node['expr']:
-#                 value = evaluate_expression(node['expr'])
-#                 symbol_table[var_name] = {
-#                     'type': get_value_type(value),
-#                     'value': value,
-#                     'declared': True
-#                 }
-#             else: #undeclared type, default noob
-#                 symbol_table[var_name] = {'type': 'NOOB', 'value': None, 'declared': True}
-
-#         elif node['type'] == 'ASSIGNMENT':
-#             var_name = node['var']
-#             value = evaluate_expression(node['expr'])
-#             if var_name in symbol_table:
-#                 symbol_table[var_name] = {
-#                     'type': get_value_type(value),
-#                     'value': value,
-#                     'declared': True
-#                 }
-#             else:
-#                 errors.append(f"Assignment to undeclared variable '{var_name}'")
-
-#         elif node['type'] == 'VISIBLE':
-
-#             output_parts = []
-#             for expr in node['exprs']:
-#                 value = evaluate_expression(expr)
-#                 output_parts.append(str(value))
-
-#             output_line = ' '.join(output_parts)
-#             outputlines.append(output_line)
-#             print(output_line)  #Also print to console
-
-#         elif node['type'] == '':
-#             # For now, just execute if block (simplified)
-#             condition = True  # Simplified - should evaluate IT
-#             if condition:
-#                 for stmt in node['if_block']:
-#                     execute_node(stmt)
-#             else:
-#                 for stmt in node['else_block']:
-#                     execute_node(stmt)
+def get_value_type(value):
+    
+    if value is None:
+        return 'NOOB'
+    elif isinstance(value, bool):
+        return 'TROOF'
+    elif isinstance(value, int):
+        return 'NUMBR'
+    elif isinstance(value, float):
+        return 'NUMBAR'
+    elif isinstance(value, str):
+        return 'YARN'
+    return 'NOOB'
 
 
 
@@ -618,6 +802,25 @@ KTHXBYE
 
     print(" TESTING PARSER \n")
     ast, errors, tokens = parse_lolcode(test_code)
+
+    semantic_errors = analyze_semantics(ast)
+    if semantic_errors:
+        print("\n=== SEMANTIC ERRORS ===")
+        for error in semantic_errors:
+            print(f"  {error}")
+        return None
+    print("Finished semantic analysis.\n")
+
+    print("\n=========Executing============\n")
+    output = execute_ast(ast)
+
+    # for line in output:
+    #     print(line)
+    
+    print("\n==============================\n")
+
     display_results(ast, errors, tokens)
+
+
 
 main()
