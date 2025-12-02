@@ -44,6 +44,36 @@ class IdentifierNode:
         self.token = token
     def __repr__(self):
         return f"{self.token.value}"
+
+
+# For symbol table
+
+class Symbol:
+    def __init__(self, name, category, value):
+        self.name = name
+        self.category = category
+        self.value = value
+
+    def __repr__(self):
+        return f"{self.name}, {self.category}, {self.value}"
+
+
+class SymbolTable:
+    def __init__(self):
+        self.symbols = {}
+
+    def define(self, name, category, value):
+        if name in self.symbols:
+            raise Exception(f"Redeclaration of symbol '{name}'")
+        self.symbols[name] = Symbol(name, category, value)
+
+    def lookup(self, name):
+        if name in self.symbols:
+            return self.symbols[name]
+        return None
+
+    def __repr__(self):
+        return f"{self.symbols}"
     
 
 # nodes for operations
@@ -110,10 +140,11 @@ class EvalError(Exception): pass
 # Parser
 
 class Parser:
-    def __init__(self, tokens):
+    def __init__(self, tokens, symbol_table):
         self.tokens = tokens
         self.token_idx = -1
         self.current_token = None
+        self.symbol_table = symbol_table
         self.advance()
 
     # move through token list
@@ -190,6 +221,8 @@ class Parser:
             if self.current_token and self.current_token.value == "ITZ":
                 self.advance()
                 init_expr = self.expr()
+
+            self.symbol_table.define(identifier_tok.value, "NOOB", None)
 
             return DeclarationNode(keyword_tok, identifier_tok, init_expr)
 
@@ -278,8 +311,23 @@ class Parser:
 # Evaluator
 
 class Evaluator:
-    def __init__(self):
-        self.variables = {}
+
+    def __init__(self, symbol_table):
+        self.symbol_table = symbol_table
+
+    def _get_type(self, value):
+        if value is None:
+            return "NOOB"
+        elif value in ("WIN", "FAIL"):
+            return "TROOF"
+        elif isinstance(value, int):
+            return "NUMBR"
+        elif isinstance(value, float):
+            return "NUMBAR"
+        elif isinstance(value, str):
+            return "YARN"
+        else:
+            return "NOOB"
 
     def _num(self, token_value):
         return float(token_value) if "." in token_value else int(token_value)
@@ -325,6 +373,8 @@ class Evaluator:
 
 
     def eval(self, node):
+        print(f"eval symbol table: {self.symbol_table}")
+        print(f"node: {node}")
         if node is None:
             return None
 
@@ -343,32 +393,40 @@ class Evaluator:
 
         if isinstance(node, IdentifierNode):
             name = node.token.value
-            if name not in self.variables:
-                raise EvalError(f"Variable '{name}' not declared")
-            return self.variables[name]
+            symbol = self.symbol_table.lookup(name)
+            if not symbol:
+                return None
+            return symbol.value
 
         if isinstance(node, VisibleNode):
             value = self.eval(node.expr_node)
-            print(value)
             return value
 
         if isinstance(node, GimmehNode):
             name = node.identifier_tok.value
             inp = input()
-            self.variables[name] = inp
+            symbol = self.symbol_table.lookup(name)
+            symbol.value = inp
+            symbol.category = "YARN"
             return inp
 
         if isinstance(node, DeclarationNode):
             name = node.identifier_tok.value
             val = self.eval(node.init_expr) if node.init_expr else None
-            self.variables[name] = val
-            return None
+            symbol = self.symbol_table.lookup(name)
+            symbol.value = val
+            symbol.category = self._get_type(val)
+            return symbol.value
 
         if isinstance(node, AssignmentNode):
             name = node.identifier_tok.value
             val = self.eval(node.value_expr)
-            self.variables[name] = val
-            return val
+            symbol = self.symbol_table.lookup(name)
+            if not symbol:
+                return "Variable not found!"
+            symbol.value = val
+            symbol.category = self._get_type(val)
+            return symbol.value
 
         # ANY OF, ALL OF, SMOOSH
         if isinstance(node, SmooshNode):

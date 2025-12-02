@@ -1,5 +1,5 @@
 from LAnalyzerTokenNLexer import Lexer
-from LParser import Parser, Evaluator, ParserError, EvalError, ProgramStartNode, ProgramEndNode
+from LParser import Parser, Evaluator, ParserError, EvalError, ProgramStartNode, ProgramEndNode, SymbolTable
 
 
 #menu for user to choose to interpret line by line or a whole file
@@ -54,9 +54,10 @@ def runFile(path):
             continue
         outLines.append(ln.rstrip("\n"))
 
-    evaluator = Evaluator()
     found_hai = False
     found_kthxbye = False
+
+    symbol_table = SymbolTable()
 
     for idx, line in enumerate(outLines, start=1):
         if not line.strip(): continue
@@ -68,8 +69,10 @@ def runFile(path):
         #print("TOKENS:", tokens)
 
         try:
-            parser = Parser(tokens)
+            parser = Parser(tokens, symbol_table)
             ast = parser.parse()
+            print(parser.symbol_table)
+            evaluator = Evaluator(parser.symbol_table)
             #print("AST:", ast)
 
             if isinstance(ast, ProgramStartNode):
@@ -96,7 +99,7 @@ def terminalMode():
     # wait for HAI to open program, starts only when it's used (as long as may HAI and number, ok magstart)
     # commented out print statements, for easier readability when showing how it works, just uncomment if needed
     openedCorrectly()
-    evaluator = Evaluator()
+    symbol_table = SymbolTable()
 
     while True:
         cmd = input("[SYSTEM]: ").strip()
@@ -111,8 +114,9 @@ def terminalMode():
         #print("################################################")
 
         try:
-            parser = Parser(tokens)
+            parser = Parser(tokens, symbol_table)
             ast = parser.parse()
+            evaluator = Evaluator(parser.symbol_table)
             #print("AST:", ast)
             result = evaluator.eval(ast)
             if result is not None:
