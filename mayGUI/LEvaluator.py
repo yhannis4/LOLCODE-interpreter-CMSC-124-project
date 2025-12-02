@@ -142,15 +142,54 @@ class Evaluator:
             return val
 
 
+        # WAZZUP node: run declarations in order
+        if isinstance(node, WazzupNode):
+            result = None
+            for decl in node.declarations:
+                result = self.eval(decl)
+            return result
+
+
         # Gimmeh
         if isinstance(node, GimmehNode):
             name = node.identifier_tok.value
-            user_input = input()
+
+            raw = self.input_callback(name)
+
+            # Try to determine the correct type
+            val = raw
+            ty = "YARN"
+
+            # TROOF?
+            if raw.upper() in ("WIN", "FAIL"):
+                val = raw.upper()
+                ty = "TROOF"
+
+            # NUMBR (int)?
+            elif raw.isdigit() or (raw.startswith("-") and raw[1:].isdigit()):
+                val = int(raw)
+                ty = "NUMBR"
+
+            # NUMBAR (float)?
+            else:
+                try:
+                    f = float(raw)
+                    val = f
+                    ty = "NUMBAR"
+                except:
+                    ty = "YARN"
 
             symbol = self.symbol_table.lookup(name)
-            symbol.value = user_input
-            symbol.category = "YARN"
-            return user_input
+            if not symbol:
+                raise EvalError(f"Variable '{name}' not declared")
+
+            symbol.value = val
+            symbol.category = ty
+
+            return val
+
+
+
 
         # Declaration
         if isinstance(node, DeclarationNode):
