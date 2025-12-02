@@ -61,6 +61,7 @@ VISIBLE QUOSHUNT OF 0 AN 5
 
 HOW IZ I greet YR name
 VISIBLE SMOOSH "Hello, " AN name AN "!" MKAY
+I HAS A var ITZ 1.0
 IF U SAY SO
 
 HOW IZ I multiply YR x AN YR y

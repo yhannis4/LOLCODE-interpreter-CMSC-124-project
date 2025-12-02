@@ -61,20 +61,21 @@ class IdentifierNode:
 # For symbol table
 
 class Symbol:
-    def __init__(self, name, category, value, scope):
+    def __init__(self, name, category, value, scope_name):
         self.name = name
         self.category = category
         self.value = value
-        self.scope = scope
+        self.scope = scope_name
 
     def __repr__(self):
         return f"{self.name}, {self.category}, {self.value}, {self.scope}"
 
 
 class SymbolTable:
-    def __init__(self, parent=None):
+    def __init__(self, scope_name = "Global", parent=None):
         self.symbols = {}
         self.functions = {}
+        self.scope_name = scope_name
         self.parent = parent
 
     def define(self, name, category, value, scope):
@@ -90,6 +91,8 @@ class SymbolTable:
     def lookup(self, name):
         if name in self.symbols:
             return self.symbols[name]
+        if self.parent:
+            return self.parent.lookup(name)
         return None
 
     def lookup_function(self, name):
@@ -296,8 +299,6 @@ class Parser:
             if self.current_token and self.current_token.value == "ITZ":
                 self.advance()
                 init_expr = self.expr()
-
-            self.symbol_table.define(identifier_tok.value, "NOOB", None, None)
 
             return DeclarationNode(keyword_tok, identifier_tok, init_expr)
 
@@ -557,13 +558,12 @@ class Evaluator:
         if isinstance(node, DeclarationNode):
             name = node.identifier_tok.value
             val = self.eval(node.init_expr) if node.init_expr else None
-            symbol = self.symbol_table.lookup(name)
-            symbol.value = val
-            symbol.category = self._get_type(val)
-            symbol.scope = self.symbol_table.parent
-            if symbol.scope is None:
-                symbol.scope = "Global"
-            return symbol.value
+            category = self._get_type(val)
+            scope_name = self.symbol_table.scope_name
+
+            self.symbol_table.define(name, category, val, scope_name)
+
+            return val
 
         if isinstance(node, AssignmentNode):
             name = node.identifier_tok.value
@@ -647,7 +647,7 @@ class Evaluator:
             arg_values = [self.eval(arg) for arg in node.args]
 
             # Create new scope for function
-            func_scope = SymbolTable(parent=self.symbol_table)
+            func_scope = SymbolTable(scope_name=name, parent=self.symbol_table)
 
             # Bind parameters to arguments
             for param_name, arg_value in zip(func.params, arg_values):
@@ -657,6 +657,8 @@ class Evaluator:
             # Execute function body with new scope
             old_table = self.symbol_table
             self.symbol_table = func_scope
+
+            print(self.symbol_table)
 
             result = None
             try:
