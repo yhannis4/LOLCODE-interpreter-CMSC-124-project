@@ -1,5 +1,5 @@
 from LAnalyzerTokenNLexer import Lexer
-from LParser import Parser, Evaluator, ParserError, EvalError, ProgramStartNode, ProgramEndNode, SymbolTable
+from LParser import Parser, Evaluator, ParserError, EvalError, ProgramStartNode, ProgramEndNode, SymbolTable, FunctionDefNode
 
 
 #menu for user to choose to interpret line by line or a whole file
@@ -59,8 +59,12 @@ def runFile(path):
 
     symbol_table = SymbolTable()
 
-    for idx, line in enumerate(outLines, start=1):
-        if not line.strip(): continue
+    idx = 0
+    while idx < len(outLines):
+        line = outLines[idx]
+        if not line.strip():
+            idx += 1
+            continue
 
         print(f"\n[LINE {idx}] {line}")
 
@@ -71,9 +75,32 @@ def runFile(path):
         try:
             parser = Parser(tokens, symbol_table)
             ast = parser.parse()
-            print(parser.symbol_table)
+            if isinstance(ast, FunctionDefNode):
+                # Collect function body until IF U SAY SO
+                body_lines = []
+                idx += 1
+
+                while idx < len(outLines):
+                    func_line = outLines[idx].strip()
+                    if func_line.upper() == "IF U SAY SO":
+                        idx += 1
+                        break
+
+                    if func_line:  # Skip empty lines
+                        body_lines.append(outLines[idx])
+                    idx += 1
+
+                # Parse function body
+                body_nodes = []
+                for body_line in body_lines:
+                    lex = Lexer(body_line)
+                    toks = lex.createTokens()
+                    p = Parser(toks, symbol_table)
+                    body_nodes.append(p.parse())
+
+                ast.body = body_nodes
             evaluator = Evaluator(parser.symbol_table)
-            #print("AST:", ast)
+            print(symbol_table)
 
             if isinstance(ast, ProgramStartNode):
                 found_hai = True
@@ -87,6 +114,7 @@ def runFile(path):
         except (ParserError, EvalError) as e:
             print(e)
 
+        idx += 1
 
     # not as strict when doing line by line in terminal, just an fyi when reading a file
     if not found_hai:
