@@ -95,6 +95,7 @@ class Parser:
             self.symbol_table.define(ident.value, "NOOB", None)
             return DeclarationNode(kw, ident, init)
 
+
         # Assignment
         if tok.tokenType == lx.LC_IDENTIFIER:
             ident = tok
@@ -107,7 +108,7 @@ class Parser:
 
         return self.expr()
 
-    
+        
     def parse_wazzup(self):
         self.advance()
 
@@ -126,6 +127,8 @@ class Parser:
 
         return WazzupNode(declarations)
 
+    
+ 
 
 
 
@@ -147,7 +150,7 @@ class Parser:
                 self.advance()
                 operands.append(self.expr())
 
-            # --- MKAY handling ---
+            # MKAY handling-
             if op == "SMOOSH":
                 # SMOOSH requires MKAY
                 if not (self.current_token and self.current_token.value == "MKAY"):

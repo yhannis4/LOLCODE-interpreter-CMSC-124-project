@@ -167,7 +167,7 @@ class LInterpreterGUI(tk.Tk):
         right_pane = ttk.Panedwindow(main_pane, orient="vertical")
         main_pane.add(right_pane, weight=2)
 
-        # ---------------- Symbol Table ----------------
+        # Symbol Table
         sym_frame = ttk.Frame(right_pane)
         ttk.Label(sym_frame, text="Symbol Table").pack(side="top", anchor="w", padx=4, pady=(0,2))
 
@@ -187,7 +187,7 @@ class LInterpreterGUI(tk.Tk):
 
         right_pane.add(sym_frame, weight=1)
 
-        # ---------------- AST Viewer ----------------
+        # AST Viewer
         ast_frame = ttk.Frame(right_pane)
         ttk.Label(ast_frame, text="AST (Tree View)").pack(side="top", anchor="w", padx=4, pady=(0,2))
 
@@ -205,7 +205,7 @@ class LInterpreterGUI(tk.Tk):
 
         self.update_idletasks()
 
-    # ---------- UI Actions ----------
+    # Button Actions
     def on_load(self):
         p = filedialog.askopenfilename(filetypes=[("LOLCODE files","*.lol;*.txt"),("All files","*.*")])
         if not p:
@@ -285,29 +285,52 @@ class LInterpreterGUI(tk.Tk):
 
 
         # Helper functions to detect block starts/ends (same as shell) 
-        # D pa naiimplement, but need na nating irpocess at this stage, so with these markers
-        # marereceive as single line ung block
+        # D pa naiimplement lahat, but need na nating irpocess at this stage, so with these markers
+        # marereceive as single line ung block sana 
 
         #Implemented: OBTW & WAZZUP
         def starts_block(line):
             up = line.strip().upper()
-            if up.startswith("O RLY?"): return "IF"
-            if up.startswith("WTF?"): return "SWITCH"
-            if up.startswith("HOW DUZ I"): return "FUNC"
-            if up.startswith("IM IN YR"): return "LOOP"
-            if up.startswith("WAZZUP"): return "WAZZUP"
+
+            if up == "O RLY?": 
+                return "IF"
+
+            if up == "WTF?":
+                return "SWITCH"
+
+            if up.startswith("HOW DUZ I"):
+                return "FUNC"
+
+            if up.startswith("IM IN YR"):
+                return "LOOP"
+
+            if up == "WAZZUP":
+                return "WAZZUP"
+
             return None
+
 
         def ends_block(line, block_type, loop_name=None):
             up = line.strip().upper()
-            if block_type == "IF" and up == "OIC": return True
-            if block_type == "SWITCH" and up == "OIC": return True
-            if block_type == "FUNC" and up == "IF U SAY SO": return True
-            if block_type == "WAZZUP" and up == "BUHBYE": return True
+
+            if block_type == "IF" and up == "OIC":
+                return True
+
+            if block_type == "SWITCH" and up == "OIC":
+                return True
+
+            if block_type == "FUNC" and up == "IF U SAY SO":
+                return True
+
+            if block_type == "WAZZUP" and up == "BUHBYE":
+                return True
+
             if block_type == "LOOP":
-                if loop_name:
-                    return up == f"IM OUTTA YR {loop_name}".upper()
+                if loop_name and up == f"IM OUTTA YR {loop_name}".upper():
+                    return True
+
             return False
+
 
         # First pass: group lines into units (single-line or multi-line blocks)
         units = []
@@ -453,12 +476,11 @@ class LInterpreterGUI(tk.Tk):
         """Show a blocking popup asking for input for GIMMEH."""
         win = tk.Toplevel(self)
         win.title(f"GIMMEH {varname}")
-        win.geometry("300x120")
+        win.geometry("320x130")
         win.transient(self)
         win.grab_set()
 
-        label = ttk.Label(win, text=f"Input for {varname}:")
-        label.pack(pady=10)
+        ttk.Label(win, text=f"Input for {varname}:").pack(pady=(10,5))
 
         entry = ttk.Entry(win)
         entry.pack(pady=5)
@@ -466,14 +488,17 @@ class LInterpreterGUI(tk.Tk):
 
         result = {"value": None}
 
-        def submit():
+        def commit(event=None):
             result["value"] = entry.get()
             win.destroy()
 
-        btn = ttk.Button(win, text="OK", command=submit)
-        btn.pack(pady=10)
+        # Button
+        ttk.Button(win, text="OK", command=commit).pack(pady=10)
 
-        # Block until window is closed
+        # Enter key triggers OK
+        entry.bind("<Return>", commit)
+        win.bind("<Return>", commit)
+
         self.wait_window(win)
         return result["value"]
 

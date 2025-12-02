@@ -24,18 +24,22 @@ class SymbolTable:
         return self.symbols.get(name, None)
 
 
-# Errors
-
 class EvalError(Exception):
     pass
 
 
-class Evaluator:
-    def __init__(self, symbol_table):
-        self.symbol_table = symbol_table
 
-    # type detection
-    # NOOB is the 'null' equivalent
+# EVALUATOR
+
+class Evaluator:
+    def __init__(self, symbol_table, input_callback=None):
+        self.symbol_table = symbol_table
+        self.input_callback = input_callback or (lambda name: input())
+
+
+    
+    # Type helper
+
     def _get_type(self, value):
         if value is None or value == "NOOB":
             return "NOOB"
@@ -50,27 +54,36 @@ class Evaluator:
         return "NOOB"
 
 
-    # if noob is used in numbers, it's 0
     def _num(self, val):
+        """Coerce value into a number. NOOB → 0."""
         if val is None or val == "NOOB":
             return 0
+
         if isinstance(val, (int, float)):
             return val
-        if isinstance(val, str) and val.replace(".", "", 1).isdigit():
-            return float(val) if "." in val else int(val)
-        return 0  # fallback for invalid numeric strings
 
-    # in boolean, NOOB is fail
+        if isinstance(val, str):
+            try:
+                return float(val) if "." in val else int(val)
+            except:
+                return 0
+
+        return 0
+
+
     def _bool(self, val):
+        """Coerce value into boolean. NOOB → FAIL."""
         if val in (None, "NOOB"):
             return False
         return True if val == "WIN" else False
+
 
     def _troof(self, b):
         return "WIN" if b else "FAIL"
 
 
-    # in arithmetic, it's also 0
+    # Numeric Operators
+
     def _numeric_op(self, left, right, op):
         l = self._num(left)
         r = self._num(right)
@@ -81,7 +94,7 @@ class Evaluator:
 
         if op == "QUOSHUNT OF":
             if r == 0:
-                return "FAIL"  # OR error — your choice
+                return "FAIL"
             return l / r
 
         if op == "MOD OF":
@@ -95,19 +108,21 @@ class Evaluator:
         raise EvalError(f"Unknown numeric operator {op}")
 
 
-#MAIN
+
+
+
 
     def eval(self, node):
         if node is None:
             return None
 
-    #programstart and programend are simply used to distinguish HAI and KTHXBYE, 
-    #constraint is loosened, simply like an fyi
+
+        #Arbitrary nodes for HAI and KTHXBYE
         if isinstance(node, ProgramStartNode): return None
         if isinstance(node, ProgramEndNode): return None
 
 
-#Literals
+        # Literals
         if isinstance(node, NumberNode):
             return self._num(node.token.value)
 
@@ -118,102 +133,105 @@ class Evaluator:
             return node.token.value
 
 
-        #Idenfitiers
+        # Identifier
         if isinstance(node, IdentifierNode):
             name = node.token.value
-            symbol = self.symbol_table.lookup(name)
+            sym = self.symbol_table.lookup(name)
 
-            if symbol is None:
-                # Undeclared variable would be treated as NOOB
+            if sym is None or sym.value is None:
                 return "NOOB"
 
-            if symbol.value is None:
-                return "NOOB"
+            return sym.value
 
-            return symbol.value
 
         # Visible
         if isinstance(node, VisibleNode):
             val = self.eval(node.expr_node)
+
+            # print to GUI output (stdout redirected)
             if val not in (None, "NOOB"):
                 print(val)
             else:
-                print("")  # print nothing for NOOB
+                print("")
+
             return val
 
 
-        # WAZZUP node: run declarations in order
+        # Wazzup
         if isinstance(node, WazzupNode):
-            result = None
             for decl in node.declarations:
-                result = self.eval(decl)
-            return result
+                self.eval(decl)
+            return None
 
 
-        # Gimmeh
+        # Gimmeh — through popup gawa ng tkintr, greedy nagsostop if you as for input
         if isinstance(node, GimmehNode):
             name = node.identifier_tok.value
-
             raw = self.input_callback(name)
 
-            # Try to determine the correct type
-            val = raw
+            if raw is None:
+                raw = ""
+
+            raw = raw.strip()
+
+            # Determine type
             ty = "YARN"
+            val = raw
 
             # TROOF?
             if raw.upper() in ("WIN", "FAIL"):
                 val = raw.upper()
                 ty = "TROOF"
 
-            # NUMBR (int)?
+            # NUMBR?
             elif raw.isdigit() or (raw.startswith("-") and raw[1:].isdigit()):
                 val = int(raw)
                 ty = "NUMBR"
 
-            # NUMBAR (float)?
+            # NUMBAR?
             else:
                 try:
-                    f = float(raw)
-                    val = f
+                    val = float(raw)
                     ty = "NUMBAR"
                 except:
+                    val = raw
                     ty = "YARN"
 
-            symbol = self.symbol_table.lookup(name)
-            if not symbol:
-                raise EvalError(f"Variable '{name}' not declared")
+            sym = self.symbol_table.lookup(name)
+            if sym is None:
+                raise EvalError(f"Variable '{name}' not declared before GIMMEH")
 
-            symbol.value = val
-            symbol.category = ty
+            sym.value = val
+            sym.category = ty
 
             return val
 
 
-
-
-        # Declaration
+        #Declaration
         if isinstance(node, DeclarationNode):
             name = node.identifier_tok.value
             val = self.eval(node.init_expr) if node.init_expr else "NOOB"
 
-            symbol = self.symbol_table.lookup(name)
-            symbol.value = val
-            symbol.category = self._get_type(val)
+            sym = self.symbol_table.lookup(name)
+            sym.value = val
+            sym.category = self._get_type(val)
 
             return val
+
 
         # Assignment
         if isinstance(node, AssignmentNode):
             name = node.identifier_tok.value
             val = self.eval(node.value_expr)
 
-            symbol = self.symbol_table.lookup(name)
-            symbol.value = val
-            symbol.category = self._get_type(val)
+            sym = self.symbol_table.lookup(name)
+            sym.value = val
+            sym.category = self._get_type(val)
 
             return val
 
-        # Multi-operand: ANY OF / ALL OF / SMOOSH
+
+        # Multi Operand
         if isinstance(node, SmooshNode):
             op = node.op_token.value
 
@@ -230,15 +248,17 @@ class Evaluator:
                 return "WIN"
 
             if op == "SMOOSH":
-                out = ""
+                txt = ""
                 for o in node.operands:
                     v = self.eval(o)
                     if v in (None, "NOOB"):
                         v = ""
-                    out += str(v)
-                return out
+                    txt += str(v)
+                return txt
 
-        # Binary operators
+
+
+        #Binary operations
         if isinstance(node, BinOpNode):
             op = node.op_token.value
 
@@ -252,18 +272,24 @@ class Evaluator:
             # Boolean comparisons
             if op == "BOTH SAEM":
                 return self._troof(left == right)
+
             if op == "DIFFRINT":
                 return self._troof(left != right)
 
             # Boolean binary ops
             if op == "BOTH OF":
                 return self._troof(self._bool(left) and self._bool(right))
+
             if op == "EITHER OF":
                 return self._troof(self._bool(left) or self._bool(right))
+
             if op == "WON OF":
                 return self._troof(self._bool(left) ^ self._bool(right))
 
             # Numeric ops
             return self._numeric_op(left, right, op)
 
+
+        #If all else fails, raise unknown
         raise EvalError("Unknown node type")
+

@@ -91,3 +91,4 @@ class WazzupNode:
         self.declarations = declarations
     def __repr__(self):
         return f"[WAZZUP {self.declarations}]"
+
