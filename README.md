@@ -12,8 +12,16 @@ This is a custom LOLCODE interpreter using python.
       [https://www.python.org/downloads/]
   * Tkinter
       * Windows
+        > often built in
+        > if not, one can reinstall or, Add python in the PATH
+        
       * Ubuntu
+        > sudo apt update
+        > sudo apt install python3-tk
+        
       * macOS
+        > brew install python-tk
+        * One can use Homebrew Python in macOS. Despite this, TKinter is also included by default for python
 
 ### 3. How to Run After Downloading Project Files:
   - Open LInterpreterGUI.py and simply type in the terminal, *python LInterpreterGUI.py*
