@@ -79,3 +79,55 @@ class AssignmentNode:
         self.value_expr = value_expr
     def __repr__(self):
         return f"[ASSIGN {self.identifier_tok.value} R {self.value_expr}]"
+    
+class WazzupBlockNode:
+    def __init__(self, body):
+        self.body = body
+
+    def __repr__(self):
+        return f"[WAZZUP_BLOCK {self.body}]"
+    
+class FunctionDefNode:
+    def __init__(self, keyword_tok, name_tok, params, body):
+        self.keyword_tok = keyword_tok
+        self.name_tok = name_tok
+        self.params = params  # list of parameter name tokens
+        self.body = body  # list of statement nodes
+
+    def __repr__(self):
+        param_names = [p.value for p in self.params]
+        return f"[FUNC_DEF {self.name_tok.value}({', '.join(param_names)})]"
+
+
+class FunctionCallNode:
+    def __init__(self, keyword_tok, name_tok, args):
+        self.keyword_tok = keyword_tok
+        self.name_tok = name_tok
+        self.args = args  # list of expression nodes
+
+    def __repr__(self):
+        return f"[FUNC_CALL {self.name_tok.value}({len(self.args)} args)]"
+
+
+class ReturnNode:
+    def __init__(self, keyword_tok, expr):
+        self.keyword_tok = keyword_tok
+        self.expr = expr
+
+    def __repr__(self):
+        return f"[RETURN {self.expr}]"
+
+
+class Function:
+    def __init__(self, name, params, body):
+        self.name = name
+        self.params = params
+        self.body = body
+
+    def __repr__(self):
+        return f"Function({self.name}, params={self.params})"
+
+
+class ReturnException(Exception):
+    def __init__(self, value):
+        self.value = value

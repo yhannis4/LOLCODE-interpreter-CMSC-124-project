@@ -43,6 +43,8 @@ def ast_node_label(node):
         return f"ProgramStart (version={ver})"
     if isinstance(node, ProgramEndNode):
         return "ProgramEnd"
+    if isinstance(node, WazzupBlockNode):
+        return "WazzupBlock"
     return t
 
 def build_ast_tree(tree, parent, node):
@@ -90,6 +92,12 @@ def build_ast_tree(tree, parent, node):
         for idx, opnd in enumerate(node.operands, start=1):
             child_id = tree.insert(nid, "end", text=f"Operand {idx}")
             build_ast_tree(tree, child_id, opnd)
+        return
+
+    if isinstance(node, WazzupBlockNode):
+        for idx, stmt in enumerate(node.body, start=1):
+            stmt_id = tree.insert(nid, "end", text=f"Statement {idx}")
+            build_ast_tree(tree, stmt_id, stmt)
         return
 
     # lead nodes are already labelled, no need to dig deeper
@@ -313,6 +321,7 @@ class LInterpreterGUI(tk.Tk):
             if block_mode:
                 block_buffer.append(line)
                 if ends_block(line, block_type, loop_name):
+                    print(f"[DBG] RAW BLOCK LINE: '{line}' → '{line.strip().upper()}'")
                     units.append(("\n".join(block_buffer), idx - len(block_buffer) + 1))
                     block_mode = False
                     block_type = None
@@ -340,14 +349,19 @@ class LInterpreterGUI(tk.Tk):
         parse_errors = []
         for unit_text, lineno in units:
             try:
-                lexer = Lexer(unit_text, lineNum=lineno)
-                tokens = lexer.createTokens()
+                # Handle multi-line blocks by lexing each line and combining tokens
+                unit_lines = unit_text.split('\n')
+                all_tokens = []
+                for line in unit_lines:
+                    lexer = Lexer(line, lineNum=lineno)
+                    tokens = lexer.createTokens()
+                    all_tokens.extend(tokens)
             except Exception as e:
                 parse_errors.append((lineno, f"Lexing error: {e}"))
                 asts.append(None)
                 continue
             try:
-                parser = Parser(tokens, symbol_table)
+                parser = Parser(all_tokens, symbol_table)
                 ast = parser.parse()
                 asts.append(ast)
             except ParserError as pe:

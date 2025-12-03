@@ -2,26 +2,55 @@ from LNodes import *
 
 
 class Symbol:
-    def __init__(self, name, category, value):
+    def __init__(self, name, category, value, scope_name):
         self.name = name
         self.category = category  # LOLCODE type
         self.value = value        # stored runtime value
+        self.scope_name = scope_name
 
     def __repr__(self):
-        return f"{self.name}, {self.category}, {self.value}"
+        return f"{self.name}, {self.category}, {self.value}, {self.scope_name}"
 
 
 class SymbolTable:
-    def __init__(self):
+    def __init__(self, scope_name="global", parent=None):
         self.symbols = {}
+        self.functions = {}
+        self.scope_name = scope_name
+        self.parent = parent
 
-    def define(self, name, category, value):
+    def define(self, name, category, value, scope_name):
         if name in self.symbols:
             raise Exception(f"Redeclaration of symbol '{name}'")
-        self.symbols[name] = Symbol(name, category, value)
+        self.symbols[name] = Symbol(name, category, value, scope_name)
+
+    def define_function(self, name, params, value):
+        if name in self.functions:
+            raise Exception(f"Redeclaration of function '{name}'")
+        self.functions[name] = Function(name, params, value)
 
     def lookup(self, name):
-        return self.symbols.get(name, None)
+        if name in self.symbols:
+            return self.symbols[name]
+        if self.parent:
+            return self.parent.lookup(name)
+        return None
+    
+    def lookup_function(self, name):
+        if name in self.functions:
+            return self.functions[name]
+        if self.parent:
+            return self.parent.lookup_function(name)
+        return None
+    
+    def __repr__(self):
+        items = []
+        for i, sym in self.symbols.items():
+            # use repr(sym.value) so strings show quotes clearly
+            items.append(f"'{i}': ({sym.category}, {repr(sym.value)}, scope={sym.scope_name})")
+        funcs = ", ".join(list(self.functions.keys()))
+        return f"Scope: {self.scope_name}\nSymbols: {{{', '.join(items)}}}\nFunctions: [{funcs}]"
+
 
 
 # Errors
@@ -122,6 +151,7 @@ class Evaluator:
         if isinstance(node, IdentifierNode):
             name = node.token.value
             symbol = self.symbol_table.lookup(name)
+            print(f"[DBG-ID] resolving identifier '{name}' in scope '{self.symbol_table.scope_name}' -> {symbol}")
 
             if symbol is None:
                 # Undeclared variable would be treated as NOOB
@@ -157,9 +187,9 @@ class Evaluator:
             name = node.identifier_tok.value
             val = self.eval(node.init_expr) if node.init_expr else "NOOB"
 
-            symbol = self.symbol_table.lookup(name)
-            symbol.value = val
-            symbol.category = self._get_type(val)
+            category = self._get_type(val)
+            scope_name = self.symbol_table.scope_name
+            self.symbol_table.define(name, category, val, scope_name)
 
             return val
 
@@ -226,5 +256,71 @@ class Evaluator:
 
             # Numeric ops
             return self._numeric_op(left, right, op)
+        
+        if isinstance(node, WazzupBlockNode):
+            # Execute all statements in the WAZZUP block
+            result = None
+            for stmt in node.body:
+                result = self.eval(stmt)
+            return result
+
+        if isinstance(node, FunctionDefNode):
+            # Register function in symbol table
+            name = node.name_tok.value
+            params = [p.value for p in node.params]
+            self.symbol_table.define_function(name, params, node.body)
+            return None
+
+        if isinstance(node, FunctionCallNode):
+            name = node.name_tok.value
+            func = self.symbol_table.lookup_function(name)
+
+            if not func:
+                raise EvalError(f"Function '{name}' not defined")
+
+            # Check argument count
+            if len(node.args) != len(func.params):
+                raise EvalError(
+                    f"Function '{name}' expects {len(func.params)} arguments, "
+                    f"got {len(node.args)}"
+                )
+
+            # Evaluate arguments
+            arg_values = [self.eval(arg) for arg in node.args]
+
+            # DEBUG: inspect node.args and arg_values
+            print("[DEBUG] Calling function:", name)
+            print("[DEBUG] func.params:", func.params)
+            print("[DEBUG] arg nodes:", node.args)
+            print("[DEBUG] arg_values:", arg_values)
+
+            # Create new scope for function
+            func_scope = SymbolTable(scope_name=name, parent=self.symbol_table)
+
+            # Bind parameters to arguments
+            for param_name, arg_value in zip(func.params, arg_values):
+                param_type = self._get_type(arg_value)
+                func_scope.define(param_name, param_type, arg_value, func_scope.scope_name)
+
+            # Execute function body with new scope
+            old_table = self.symbol_table
+            self.symbol_table = func_scope
+
+            print(self.symbol_table)
+
+            result = None
+            try:
+                for stmt in func.body:
+                    self.eval(stmt)
+            except ReturnException as ret:
+                result = ret.value
+            finally:
+                self.symbol_table = old_table
+
+            return result
+
+        if isinstance(node, ReturnNode):
+            value = self.eval(node.expr)
+            raise ReturnException(value)
 
         raise EvalError("Unknown node type")

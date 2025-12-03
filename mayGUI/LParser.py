@@ -60,6 +60,23 @@ class Parser:
             kw = tok
             self.advance()
             return ProgramEndNode(kw)
+        
+        if tok.tokenType == lx.LC_KEYWORD and tok.value == "WAZZUP":
+            self.advance()
+            body = []
+            while self.current_token and \
+                  not (self.current_token.tokenType == lx.LC_KEYWORD and 
+                       self.current_token.value == "BUHBYE"):
+
+                stmt = self.statement()
+                if stmt:
+                    body.append(stmt)
+
+            if not self.current_token:
+                raise ParserError("Expected BUHBYE to close WAZZUP block")
+
+            self.advance()  # consume BUHBYE
+            return WazzupBlockNode(body)
 
         # GIMMEH
         if tok.tokenType == lx.LC_KEYWORD and tok.value == "GIMMEH":
@@ -87,7 +104,6 @@ class Parser:
                 self.advance()
                 init = self.expr()
 
-            self.symbol_table.define(ident.value, "NOOB", None)
             return DeclarationNode(kw, ident, init)
 
         # Assignment
@@ -154,5 +170,74 @@ class Parser:
         if tok.tokenType == lx.LC_IDENTIFIER:
             self.advance()
             return IdentifierNode(tok)
+        
+        # HOW IZ I
+        if tok.tokenType == lx.LC_KEYWORD and tok.value == "HOW IZ I":
+            return self.function_def()
+
+        # I IZ
+        if tok.tokenType == lx.LC_KEYWORD and tok.value == "I IZ":
+            return self.function_call()
+
+        # FOUND YR
+        if tok.tokenType == lx.LC_KEYWORD and tok.value == "FOUND YR":
+            keyword_tok = tok
+            self.advance()
+            expr = self.expr()
+            return ReturnNode(keyword_tok, expr)
 
         raise ParserError(f"Unexpected token {tok.value}")
+    
+    def function_def(self):
+        keyword_tok = self.current_token
+        self.advance()
+
+        # Get function name
+        if not self.current_token or self.current_token.tokenType != lx.LC_IDENTIFIER:
+            raise ParserError("Expected function name after HOW IZ I")
+
+        name_tok = self.current_token
+        self.advance()
+
+        # Parse parameters
+        params = []
+        while self.current_token and self.current_token.value == "YR":
+            self.advance()
+            if not self.current_token or self.current_token.tokenType != lx.LC_IDENTIFIER:
+                raise ParserError("Expected parameter name after YR")
+
+            params.append(self.current_token)
+            self.advance()
+
+            # Check for AN (between parameters)
+            if self.current_token and self.current_token.value == "AN":
+                self.advance()
+
+        return FunctionDefNode(keyword_tok, name_tok, params, [])
+
+    def function_call(self):
+        keyword_tok = self.current_token
+        self.advance()
+
+        # Get function name
+        if not self.current_token or self.current_token.tokenType != lx.LC_IDENTIFIER:
+            raise ParserError("Expected function name after I IZ")
+
+        name_tok = self.current_token
+        self.advance()
+
+        # Parse arguments
+        args = []
+        while self.current_token and self.current_token.value == "YR":
+            self.advance()
+            args.append(self.expr())
+
+            # Check for AN (between arguments)
+            if self.current_token and self.current_token.value == "AN":
+                self.advance()
+
+        # Expect MKAY at the end
+        if self.current_token and self.current_token.value == "MKAY":
+            self.advance()
+
+        return FunctionCallNode(keyword_tok, name_tok, args)
