@@ -2,12 +2,6 @@ import LAnalyzerTokenNLexer as lx
 from LNodes import *
 from LEvaluator import SymbolTable
 
-# Node classes for AST 
-# (I added more nodes for the keywords, dagdag lang dun sa math operations and stuff)
-
-# Progstart and end nodes are pretty arbitrary, I just want them to not be recognized as errors 
-# when parsing
-
 class ParserError(Exception):
     pass
 
@@ -37,13 +31,19 @@ class Parser:
         if tok is None:
             return None
 
+
+        if tok.tokenType == lx.LC_KEYWORD and tok.value == "BTW":
+            # skip tokens until end
+            while self.current_token:
+                self.advance()
+            return None
+
         if tok.tokenType == lx.LC_KEYWORD and tok.value == "HAI":
             keyword_tok = tok
             self.advance()
 
             # Optional version number (Kya nagfafail ung run naten, kase nilagyan kong need ng ver number mb)
-            if self.current_token and \
-            self.current_token.tokenType in (lx.LC_NUMBR_LIT, lx.LC_NUMBAR_LIT):
+            if self.current_token and self.current_token.tokenType in (lx.LC_NUMBR_LIT, lx.LC_NUMBAR_LIT):
                 version_tok = self.current_token
                 self.advance()
             else:
@@ -93,6 +93,11 @@ class Parser:
             expr = self.expr()
             return VisibleNode(kw, expr)
 
+
+        if tok.tokenType == lx.LC_KEYWORD and tok.value == "WAZZUP":
+            return self.parse_wazzup()
+
+
         # I HAS A
         if tok.tokenType == lx.LC_KEYWORD and tok.value == "I HAS A":
             kw = tok
@@ -106,6 +111,7 @@ class Parser:
 
             return DeclarationNode(kw, ident, init)
 
+
         # Assignment
         if tok.tokenType == lx.LC_IDENTIFIER:
             ident = tok
@@ -118,6 +124,30 @@ class Parser:
 
         return self.expr()
 
+        
+    def parse_wazzup(self):
+        self.advance()
+
+        declarations = []
+
+        while self.current_token and self.current_token.value != "BUHBYE":
+            stmt = self.statement()
+            if not isinstance(stmt, DeclarationNode):
+                raise ParserError("Only variable declarations allowed inside WAZZUP")
+            declarations.append(stmt)
+
+        if not self.current_token:
+            raise ParserError("Missing BUHBYE at end of WAZZUP")
+
+        self.advance()  # consume BUHBYE
+
+        return WazzupNode(declarations)
+
+    
+ 
+
+
+
     def expr(self):
         tok = self.current_token
         if tok is None:
@@ -125,15 +155,31 @@ class Parser:
 
         op = tok.value
 
-        # Multi operand operators
+        # Multi-operand operators: ANY OF, ALL OF, SMOOSH
         if op in ("ANY OF", "ALL OF", "SMOOSH"):
             op_tok = tok
             self.advance()
+
             operands = [self.expr()]
+
             while self.current_token and self.current_token.value == "AN":
                 self.advance()
                 operands.append(self.expr())
+
+            # MKAY handling-
+            if op == "SMOOSH":
+                # SMOOSH requires MKAY
+                if not (self.current_token and self.current_token.value == "MKAY"):
+                    raise ParserError("Expected MKAY to close SMOOSH")
+                self.advance()  # consume MKAY
+            else:
+                # ANY OF / ALL OF: MKAY optional
+                if self.current_token and self.current_token.value == "MKAY":
+                    self.advance()
+
             return SmooshNode(op_tok, operands)
+
+
 
         # NOT
         if op == "NOT":
@@ -185,6 +231,7 @@ class Parser:
             self.advance()
             expr = self.expr()
             return ReturnNode(keyword_tok, expr)
+
 
         raise ParserError(f"Unexpected token {tok.value}")
     

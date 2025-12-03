@@ -43,7 +43,7 @@ def ast_node_label(node):
         return f"ProgramStart (version={ver})"
     if isinstance(node, ProgramEndNode):
         return "ProgramEnd"
-    if isinstance(node, WazzupBlockNode):
+    if isinstance(node, WazzupNode):
         return "WazzupBlock"
     return t
 
@@ -94,13 +94,7 @@ def build_ast_tree(tree, parent, node):
             build_ast_tree(tree, child_id, opnd)
         return
 
-    if isinstance(node, WazzupBlockNode):
-        for idx, stmt in enumerate(node.body, start=1):
-            stmt_id = tree.insert(nid, "end", text=f"Statement {idx}")
-            build_ast_tree(tree, stmt_id, stmt)
-        return
-
-    # lead nodes are already labelled, no need to dig deeper
+    # leaf nodes are already labelled, no need to dig deeper
     return
 
 
@@ -115,7 +109,7 @@ class LInterpreterGUI(tk.Tk):
         self.create_widgets()
 
     def create_widgets(self):
-        # Top control bar
+        # Top control bar with buttons
         ctrl = ttk.Frame(self)
         ctrl.pack(side="top", fill="x", padx=6, pady=6)
 
@@ -124,19 +118,16 @@ class LInterpreterGUI(tk.Tk):
         ttk.Button(ctrl, text="Save", command=self.on_save).pack(side="left", padx=(6,0))
         ttk.Button(ctrl, text="Clear Output", command=self.clear_output).pack(side="left", padx=(6,0))
 
-        # -----------------------------------------------------------
-        # MAIN HORIZONTAL PANE (Left = Editor+Output, Right = Symbols+AST)
-        # -----------------------------------------------------------
+
+        # Main horizontal plane, left is the text editor, then right are the AST and symbol table
         main_pane = ttk.Panedwindow(self, orient="horizontal")
         main_pane.pack(fill="both", expand=True, padx=6, pady=(0,6))
 
-        # -----------------------------------------------------------
-        # LEFT PANE (vertical split: editor on top, output bottom)
-        # -----------------------------------------------------------
+        # Left pane at the bottom for the outputs (it's split vertically)
         left_pane = ttk.Panedwindow(main_pane, orient="vertical")
         main_pane.add(left_pane, weight=3)
 
-        # ---------------- Editor Frame ----------------
+        # TEst Editor in the left panel
         editor_frame = ttk.Frame(left_pane)
         ttk.Label(editor_frame, text="LOLCODE Editor").pack(side="top", anchor="w", padx=4, pady=(0,2))
 
@@ -154,9 +145,9 @@ class LInterpreterGUI(tk.Tk):
 
         self.editor.configure(yscrollcommand=ed_scroll_y.set, xscrollcommand=ed_scroll_x.set)
 
-        left_pane.add(editor_frame, weight=3)   # Editor gets 60%
+        left_pane.add(editor_frame, weight=3)   # size of pane to be shared with output pane
 
-        # ---------------- Output Frame ----------------
+        # Outpute frame
         output_frame = ttk.Frame(left_pane)
         ttk.Label(output_frame, text="Output").pack(side="top", anchor="w")
 
@@ -173,13 +164,12 @@ class LInterpreterGUI(tk.Tk):
 
         left_pane.add(output_frame, weight=2)   # Output gets ~40%
 
-        # -----------------------------------------------------------
-        # RIGHT PANE (vertical: symbol table on top, AST below)
-        # -----------------------------------------------------------
+
+        #Right side, Symbol Table(Top) and AST(Bottom)
         right_pane = ttk.Panedwindow(main_pane, orient="vertical")
         main_pane.add(right_pane, weight=2)
 
-        # ---------------- Symbol Table ----------------
+        # Symbol Table
         sym_frame = ttk.Frame(right_pane)
         ttk.Label(sym_frame, text="Symbol Table").pack(side="top", anchor="w", padx=4, pady=(0,2))
 
@@ -199,7 +189,7 @@ class LInterpreterGUI(tk.Tk):
 
         right_pane.add(sym_frame, weight=1)
 
-        # ---------------- AST Viewer ----------------
+        # AST Viewer
         ast_frame = ttk.Frame(right_pane)
         ttk.Label(ast_frame, text="AST (Tree View)").pack(side="top", anchor="w", padx=4, pady=(0,2))
 
@@ -217,7 +207,7 @@ class LInterpreterGUI(tk.Tk):
 
         self.update_idletasks()
 
-    # ---------- UI Actions ----------
+    # Button Actions
     def on_load(self):
         p = filedialog.askopenfilename(filetypes=[("LOLCODE files","*.lol;*.txt"),("All files","*.*")])
         if not p:
@@ -252,7 +242,7 @@ class LInterpreterGUI(tk.Tk):
         self.output.see("end")
         self.output.configure(state="disabled")
 
-    # ---------- Run code (top-level) ----------
+    # cleans up the previous run, then calls evaluate_AST to read& process the program
     def on_run(self):
         code = self.editor.get("1.0", "end")
         # clear previous UI displays (but keep editor)
@@ -260,17 +250,17 @@ class LInterpreterGUI(tk.Tk):
         self.ast_tree.delete(*self.ast_tree.get_children())
         self.sym_tree.delete(*self.sym_tree.get_children())
         try:
-            self.run_code_full_program(code)
+            self.evaluate_AST(code)
         except Exception:
             self.append_output("Unhandled error during run:\n" + traceback.format_exc())
 
     # parse all into AST list, then evaluate
-    def run_code_full_program(self, code_text):
+    def evaluate_AST(self, code_text):
         """
         Build units (single-line or multi-line blocks), parse each into an AST,
         show a combined AST tree for the whole program, then evaluate sequentially.
         """
-        # prepare lines and remove block comments OBTW ... TLDR
+        # prepare lines and remove block comments OBTW ... TLDR, strip them
         raw_lines = code_text.splitlines()
         lines = []
         skip = False
@@ -283,30 +273,66 @@ class LInterpreterGUI(tk.Tk):
                 if up.startswith("TLDR"):
                     skip = False
                 continue
-            lines.append(ln.rstrip("\n"))
+            clean = ln.strip()
+
+            # Remove single-line comment starting with BTW
+            if clean.upper().startswith("BTW"):
+                continue
+            # cut inline comments: x R 5  BTW comment
+            if "BTW" in clean.upper():
+                clean = clean[:clean.upper().index("BTW")].rstrip()
+
+            lines.append(clean)
+
+
 
         # Helper functions to detect block starts/ends (same as shell) 
-        # D pa naiimplement, but need na nating irpocess at this stage, so with these markers
-        # marereceive as single line ung block
+        # D pa naiimplement lahat, but need na nating irpocess at this stage, so with these markers
+        # marereceive as single line ung block sana 
+
+        #Implemented: OBTW & WAZZUP
         def starts_block(line):
             up = line.strip().upper()
-            if up.startswith("O RLY?"): return "IF"
-            if up.startswith("WTF?"): return "SWITCH"
-            if up.startswith("HOW DUZ I"): return "FUNC"
-            if up.startswith("IM IN YR"): return "LOOP"
-            if up.startswith("WAZZUP"): return "WAZZUP"
+
+            if up == "O RLY?": 
+                return "IF"
+
+            if up == "WTF?":
+                return "SWITCH"
+
+            if up.startswith("HOW DUZ I"):
+                return "FUNC"
+
+            if up.startswith("IM IN YR"):
+                return "LOOP"
+
+            if up == "WAZZUP":
+                return "WAZZUP"
+
             return None
+
 
         def ends_block(line, block_type, loop_name=None):
             up = line.strip().upper()
-            if block_type == "IF" and up == "OIC": return True
-            if block_type == "SWITCH" and up == "OIC": return True
-            if block_type == "FUNC" and up == "IF U SAY SO": return True
-            if block_type == "WAZZUP" and up == "BUHBYE": return True
+
+            if block_type == "IF" and up == "OIC":
+                return True
+
+            if block_type == "SWITCH" and up == "OIC":
+                return True
+
+            if block_type == "FUNC" and up == "IF U SAY SO":
+                return True
+
+            if block_type == "WAZZUP" and up == "BUHBYE":
+                return True
+
             if block_type == "LOOP":
-                if loop_name:
-                    return up == f"IM OUTTA YR {loop_name}".upper()
+                if loop_name and up == f"IM OUTTA YR {loop_name}".upper():
+                    return True
+
             return False
+
 
         # First pass: group lines into units (single-line or multi-line blocks)
         units = []
@@ -343,6 +369,10 @@ class LInterpreterGUI(tk.Tk):
         # Prepare runtime data structures
         symbol_table = SymbolTable()
         evaluator = Evaluator(symbol_table)
+
+        # Connect popup to evaluator
+        evaluator.input_callback = self.popup_input
+
 
         # Second pass: parse each unit into ASTs (collect failures but continue)
         asts = []
@@ -411,7 +441,7 @@ class LInterpreterGUI(tk.Tk):
                     self.append_output(captured)
                 self.append_output(f"Runtime error at line {lineno}: {ee}\n")
                 # update symbol table and continue
-                self.populate_symbol_table(symbol_table)
+                self.populate_ST(symbol_table)
                 continue
             except Exception:
                 sys.stdout = old_stdout
@@ -419,7 +449,7 @@ class LInterpreterGUI(tk.Tk):
                 if captured:
                     self.append_output(captured)
                 self.append_output(f"Unexpected runtime error at line {lineno}:\n{traceback.format_exc()}\n")
-                self.populate_symbol_table(symbol_table)
+                self.populate_ST(symbol_table)
                 continue
             finally:
                 sys.stdout = old_stdout
@@ -428,22 +458,58 @@ class LInterpreterGUI(tk.Tk):
             captured = buf.getvalue()
             if captured:
                 self.append_output(captured)
-            # If evaluator returned non-None, show as => value
-            if res is not None:
-                self.append_output(f"=> {res}\n")
+
+            # COMMENT OUT NYO TO PARA DI MAGPRINT NG DOBLE
+            # if res is not None:
+            #    self.append_output(f"=> {res}\n")
 
             # refresh symbol table after each unit
-            self.populate_symbol_table(symbol_table)
+            self.populate_ST(symbol_table)
 
-    def populate_symbol_table(self, symbol_table):
+
+
+    def populate_ST(self, symbol_table):
         # Clear existing
         self.sym_tree.delete(*self.sym_tree.get_children())
-        # symbol_table.symbols is dict: name -> Symbol
+        # symbol_table.symbols is dict: name -> Symbol 
         for name, sym in symbol_table.symbols.items():
             ty = getattr(sym, "category", "NOOB")
             val = getattr(sym, "value", "NOOB")
             # Insert with name in #0 column, type and value in other columns
             self.sym_tree.insert("", "end", text=name, values=(ty, val))
+
+
+    # nagfefreeze ag may gimmeh, so we opted nlang na gumamit ng popup
+    def popup_input(self, varname):
+        """Show a blocking popup asking for input for GIMMEH."""
+        win = tk.Toplevel(self)
+        win.title(f"GIMMEH {varname}")
+        win.geometry("320x130")
+        win.transient(self)
+        win.grab_set()
+
+        ttk.Label(win, text=f"Input for {varname}:").pack(pady=(10,5))
+
+        entry = ttk.Entry(win)
+        entry.pack(pady=5)
+        entry.focus()
+
+        result = {"value": None}
+
+        def commit(event=None):
+            result["value"] = entry.get()
+            win.destroy()
+
+        # Button
+        ttk.Button(win, text="OK", command=commit).pack(pady=10)
+
+        # Enter key triggers OK
+        entry.bind("<Return>", commit)
+        win.bind("<Return>", commit)
+
+        self.wait_window(win)
+        return result["value"]
+
 
 
 # MAIN

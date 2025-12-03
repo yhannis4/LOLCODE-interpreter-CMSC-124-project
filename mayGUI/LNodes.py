@@ -1,3 +1,9 @@
+# Node classes for AST 
+# (I added more nodes for the keywords, dagdag lang dun sa math operations and stuff)
+# Progstart and end nodes are pretty arbitrary, I just want them to not be recognized as errors 
+# when parsing
+
+
 class ProgramStartNode:
     def __init__(self, keyword_tok, version_tok):
         self.keyword_tok = keyword_tok
@@ -131,3 +137,11 @@ class Function:
 class ReturnException(Exception):
     def __init__(self, value):
         self.value = value
+
+
+class WazzupNode:
+    def __init__(self, declarations):
+        self.declarations = declarations
+    def __repr__(self):
+        return f"[WAZZUP {self.declarations}]"
+
