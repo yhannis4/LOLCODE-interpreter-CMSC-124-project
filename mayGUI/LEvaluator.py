@@ -64,6 +64,7 @@ class Evaluator:
     def __init__(self, symbol_table, input_callback=None):
         self.symbol_table = symbol_table
         self.input_callback = input_callback or (lambda name: input())
+        self.it_value = "NOOB"  # Store the last function return value
 
 
     
@@ -165,6 +166,11 @@ class Evaluator:
         # Identifier
         if isinstance(node, IdentifierNode):
             name = node.token.value
+            
+            # Special variable IT stores last function return value
+            if name.upper() == "IT":
+                return self.it_value
+            
             sym = self.symbol_table.lookup(name)
 
             if sym is None or sym.value is None:
@@ -368,16 +374,21 @@ class Evaluator:
             self.symbol_table = func_scope
 
             print(self.symbol_table)
+            print("DEBUG TEST\nDEBUG TEST\n")
 
             result = None
             try:
                 for stmt in func.body:
+                    print(stmt)
                     self.eval(stmt)
             except ReturnException as ret:
                 result = ret.value
             finally:
                 self.symbol_table = old_table
 
+            # Store result in IT variable
+            self.it_value = result if result is not None else "NOOB"
+            
             return result
 
         if isinstance(node, ReturnNode):
