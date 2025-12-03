@@ -1,36 +1,29 @@
-
+HAI
     WAZZUP
-        I HAS A name
-        I HAS A num1
-        I HAS A num2
+        BTW variable dec
+        I HAS A x
+        I HAS A y
     BUHBYE
     
-    HAI
-    
-    HOW IZ I addNum YR x AN YR y
-        FOUND YR SUM OF x AN y
-    IF U SAY SO
+    VISIBLE "Hello! Please enter two strings:"
+    VISIBLE "String 1: "
+    GIMMEH x
+    VISIBLE "String 2: "
+    GIMMEH y
 
-    HOW IZ I printName YR person
-        VISIBLE "Hello, " + person
-        GTFO
-    IF U SAY SO
+    VISIBLE SMOOSH x AN y
 
-    HOW IZ I printNum YR x
-        FOUND YR x
-    IF U SAY SO
+    VISIBLE SMOOSH x AN x AN x AN y AN y
 
-    GIMMEH num1
-    GIMMEH num2
+    x R SMOOSH x AN y
+    y R 100
+    VISIBLE x AN 52615 AN y AN MOD OF 10 AN 6 AN "End!"
 
-    I IZ addNum YR num1 AN YR num2
-    VISIBLE IT
+    VISIBLE 10 AN y
+    y IS NOW A NUMBAR
+    VISIBLE 10 AN y
 
-    GIMMEH name
-    I IZ printName YR name
-    VISIBLE IT
-
-    I IZ printNum YR SUM OF x AN 2
-    VISIBLE IT
-
+    y R 0
+    y R MAEK A y TROOF
+    VISIBLE y
 KTHXBYE
