@@ -8,9 +8,11 @@ from tkinter import filedialog, messagebox, simpledialog, scrolledtext
 import re
 import sys
 import os
+import io
 from datatype import *
-from parser import exec_program, EvalError
+from parser import exec_program, EvalError, FunctionReturn, SwitchBreak
 from displayTokenizer import d_tokenize_file
+import builtins
 
 class LOLCodeInterpreterGUI:
     def __init__(self, root):
@@ -18,18 +20,14 @@ class LOLCodeInterpreterGUI:
         self.root.title("LOLCode Interpreter - CMSC 124")
         self.root.geometry("1200x800")
         
-        # For storing user input when GIMMEH is encountered
-        self.user_input_queue = []
-        self.waiting_for_input = False
+        # Store original input function
+        self.original_input = builtins.input
         
         # Create menu
         self.create_menu()
         
         # Create main frames
         self.create_widgets()
-        
-        # Initialize symbol table
-        self.symtab = {"IT": make_noob()}
         
     def create_menu(self):
         menubar = tk.Menu(self.root)
@@ -134,7 +132,6 @@ class LOLCodeInterpreterGUI:
         self.code_text.delete(1.0, tk.END)
         self.clear_outputs()
         self.file_label.config(text="No file loaded")
-        self.symtab = {"IT": make_noob()}
         self.update_status("Cleared all")
     
     def clear_outputs(self):
@@ -149,9 +146,6 @@ class LOLCodeInterpreterGUI:
     
     def get_user_input(self, prompt="GIMMEH: Enter value"):
         """Show input dialog when GIMMEH is encountered"""
-        self.waiting_for_input = True
-        self.root.after(100, lambda: self.root.focus_force())
-        
         # Create a modal dialog
         dialog = tk.Toplevel(self.root)
         dialog.title("GIMMEH - User Input")
@@ -194,7 +188,6 @@ class LOLCodeInterpreterGUI:
         # Wait for dialog to close
         self.root.wait_window(dialog)
         
-        self.waiting_for_input = False
         return result[0] if result else ""
     
     def custom_input(self, prompt=""):
@@ -210,21 +203,14 @@ class LOLCodeInterpreterGUI:
         self.root.update_idletasks()
     
     def run_code(self):
-        # Clear previous outputs
+        # Clear previous outputs but NOT symbol table (we'll update it)
         self.clear_outputs()
-        self.symtab = {"IT": make_noob()}
         
         # Get code from editor
         code = self.code_text.get(1.0, tk.END).strip()
         if not code:
             messagebox.showwarning("Warning", "No code to run!")
             return
-        
-        # Save to temp file for processing
-        import tempfile
-        with tempfile.NamedTemporaryFile(mode='w', suffix='.lol', delete=False) as tmp:
-            tmp.write(code)
-            tmp_path = tmp.name
         
         try:
             self.update_status("Running...")
@@ -234,83 +220,155 @@ class LOLCodeInterpreterGUI:
             tokens = d_tokenize_file(raw_lines)
             
             self.lexeme_text.config(state='normal')
+            self.lexeme_text.insert(tk.END, "Lexeme            | Type\n")
+            self.lexeme_text.insert(tk.END, "-" * 40 + "\n")
             for tok in tokens:
-                self.lexeme_text.insert(tk.END, f"{tok['lexeme']:20} | {tok['type']}\n")
+                lexeme = tok['lexeme']
+                # Truncate long lexemes for display
+                if len(lexeme) > 30:
+                    lexeme = lexeme[:27] + "..."
+                self.lexeme_text.insert(tk.END, f"{lexeme:18} | {tok['type']}\n")
             self.lexeme_text.config(state='disabled')
             
-            # Redirect stdout to capture output
-            import io
-            old_stdout = sys.stdout
-            old_stdin = sys.stdin
+            # Prepare to run the program
+            program_lines = [line + '\n' for line in raw_lines]
             
-            # Create custom stdin that uses our GUI input
-            class GUIStdin:
-                def readline(self):
-                    return self.custom_input() + "\n"
-                
-                def custom_input(self):
-                    return self.parent.custom_input("Enter value for GIMMEH:")
-                
-                def __init__(self, parent):
-                    self.parent = parent
+            # Create a fresh symbol table for this run
+            symtab = {"IT": make_noob()}
             
-            sys.stdin = GUIStdin(self)
-            
-            # Capture output
+            # Capture output by redirecting print statements
             output_capture = io.StringIO()
-            sys.stdout = output_capture
+            
+            # Save original print function
+            original_print = __builtins__.print
+            
+            def gui_print(*args, **kwargs):
+                """Custom print function that captures output"""
+                # First, capture to our buffer
+                output_capture.write(' '.join(str(arg) for arg in args))
+                if 'end' not in kwargs or kwargs['end'] == '\n':
+                    output_capture.write('\n')
+                
+                # Also display in GUI
+                self.redirect_output(' '.join(str(arg) for arg in args))
+                if 'end' not in kwargs or kwargs['end'] == '\n':
+                    self.redirect_output('\n')
+                
+                # Also call original print if needed (for debugging)
+                # original_print(*args, **kwargs)
+            
+            # Override print and input functions
+            __builtins__.print = gui_print
+            
+            # Override input function globally
+            builtins.input = self.custom_input
             
             try:
                 # Run the program
-                program_lines = [line + '\n' for line in raw_lines]
-                exec_program(program_lines, self.symtab)
+                exec_program(program_lines, symtab)
                 
-                # Get captured output
+                # Get any remaining captured output
                 output = output_capture.getvalue()
                 if output:
                     self.redirect_output(output)
                 
+                # Display symbol table
+                self.update_symbol_table(symtab)
+                
+                self.update_status("Execution completed successfully")
+                
+            except EvalError as e:
+                # Show output BEFORE the error
+                output = output_capture.getvalue()
+                if output:
+                    self.redirect_output(output)
+                
+                self.redirect_output(f"\nRuntime error: {e}\n")
+                self.update_status(f"Error: {e}")
+                
+                # Still show symbol table as it was before error
+                self.update_symbol_table(symtab)
+                
+            except FunctionReturn as fr:
+                # Normal function return, not an error
+                output = output_capture.getvalue()
+                if output:
+                    self.redirect_output(output)
+                
+                # Update symbol table with return value in IT
+                if "IT" in symtab:
+                    symtab["IT"] = fr.value
+                self.update_symbol_table(symtab)
+                
+                self.update_status("Function returned successfully")
+                
+            except SwitchBreak:
+                # Normal switch break, not an error
+                output = output_capture.getvalue()
+                if output:
+                    self.redirect_output(output)
+                
+                self.update_symbol_table(symtab)
+                self.update_status("Switch break executed")
+                
+            except Exception as e:
+                # Show output BEFORE the error
+                output = output_capture.getvalue()
+                if output:
+                    self.redirect_output(output)
+                
+                self.redirect_output(f"\nUnexpected error: {type(e).__name__}: {e}\n")
+                self.update_status(f"Unexpected error: {e}")
+                
+                # Still show symbol table
+                self.update_symbol_table(symtab)
+                
             finally:
-                # Restore stdout/stdin
-                sys.stdout = old_stdout
-                sys.stdin = old_stdin
-            
-            # Display symbol table
-            self.symtab_text.config(state='normal')
-            self.symtab_text.insert(tk.END, "Variable | Type | Value\n")
-            self.symtab_text.insert(tk.END, "-" * 40 + "\n")
-            for k, v in self.symtab.items():
-                self.symtab_text.insert(tk.END, f"{k:8} | {v[0]:6} | {v[1]}\n")
-            self.symtab_text.config(state='disabled')
-            
-            self.update_status("Execution completed successfully")
-            
-        except EvalError as e:
-            self.redirect_output(f"Runtime error: {e}\n")
-            self.update_status(f"Error: {e}")
+                # Restore original functions
+                __builtins__.print = original_print
+                builtins.input = self.original_input
+                
         except Exception as e:
-            self.redirect_output(f"Unexpected error: {e}\n")
-            self.update_status(f"Unexpected error: {e}")
-        finally:
-            # Clean up temp file
-            import os
-            if os.path.exists(tmp_path):
-                os.unlink(tmp_path)
+            self.redirect_output(f"Setup error: {e}\n")
+            self.update_status(f"Setup error: {e}")
+    
+    def update_symbol_table(self, symtab):
+        """Update the symbol table display"""
+        self.symtab_text.config(state='normal')
+        self.symtab_text.delete(1.0, tk.END)
+        
+        if not symtab:
+            self.symtab_text.insert(tk.END, "No variables defined\n")
+        else:
+            self.symtab_text.insert(tk.END, "Variable  | Type    | Value\n")
+            self.symtab_text.insert(tk.END, "-" * 40 + "\n")
+            
+            # Sort for consistent display
+            for key in sorted(symtab.keys()):
+                value = symtab[key]
+                if value is None:
+                    continue
+                    
+                vtype, val = value
+                
+                # Format value for display
+                if vtype == "YARN":
+                    display_val = f'"{val}"'
+                elif vtype == "TROOF":
+                    display_val = "WIN" if val else "FAIL"
+                elif vtype == "NOOB":
+                    display_val = "NOOB"
+                else:
+                    display_val = str(val)
+                
+                self.symtab_text.insert(tk.END, f"{key:9} | {vtype:7} | {display_val}\n")
+        
+        self.symtab_text.config(state='disabled')
+        self.root.update_idletasks()
 
 def main():
     root = tk.Tk()
     app = LOLCodeInterpreterGUI(root)
-    
-    # Handle GIMMEH input by overriding input() globally
-    import builtins
-    original_input = builtins.input
-    
-    def custom_input(prompt=""):
-        return app.custom_input(prompt)
-    
-    # This is tricky because we need to override input in the parser module
-    # Better approach: Modify your parser to use a custom input function
-    
     root.mainloop()
 
 if __name__ == "__main__":
