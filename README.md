@@ -34,11 +34,12 @@ cd <folderName>
 
 ## Usage
 
-### Running the GUI Application
+### Running the interpreter
 
 bash
 
-python lolcode_interpreter.py
+cd src
+python main.py
 
 ### Basic Interface Components
 
