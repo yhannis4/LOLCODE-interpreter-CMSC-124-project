@@ -28,8 +28,9 @@ A Python-based interpreter for the esoteric programming language LolCode, featur
 
 bash
 
-git clone https://github.com/Hoginandy/CMSC-124-Code-Contractors.git <folderName>
-cd <folderName>
+git clone https://github.com/Hoginandy/CMSC-124-Code-Contractors.git interpreter
+
+cd interpreter
 
 
 ## Usage
@@ -39,6 +40,7 @@ cd <folderName>
 bash
 
 cd src
+
 python main.py
 
 ### Basic Interface Components
